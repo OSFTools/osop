@@ -427,14 +427,21 @@ def _bool_str(value: bool) -> str:
     return "True" if value else "False"
 
 
-def _user_confirmation() -> bool:
+def _user_confirmation(confirmation_msg="") -> bool:
     """Prompt the user for a yes/no confirmation.
+
+    Parameters
+    ----------
+    confirmation_msg : str
+        Message to display to the user for confirmation.
 
     Returns
     -------
     bool
         True if the user confirms with 'y', False otherwise.
     """
+    if confirmation_msg:
+        print(confirmation_msg)
     while True:
         try:
             response = input("Confirm? [y/n]: ").strip().lower()
@@ -449,7 +456,15 @@ def _user_confirmation() -> bool:
 
 
 def _clean_files(config: dict[str, Any], auto_yes: bool = False) -> None:
-    """Remove all previous output and log directories if they exist."""
+    """Remove all previous output and log directories if they exist.
+
+    Parameters
+    ----------
+    config : dict of str to Any
+        Validated configuration mapping.
+    auto_yes : bool, default=False
+        If True, automatically confirm deletion without prompting the user.
+    """
 
     def add_directory(raw_path: str) -> None:
         directory = Path(raw_path)
@@ -488,14 +503,14 @@ def _clean_files(config: dict[str, Any], auto_yes: bool = False) -> None:
     if not enabled:
         return
 
-    print(
-        f"{', '.join(enabled)} enabled. "
-        "Delete the content of the following directories?"
+    confirmation_msg = (
+        f"{', '.join(enabled)} enabled. \n"
+        "Delete the content of the following directories?\n"
     )
     for directory in directories_to_clean:
-        print(f"  {directory}")
+        confirmation_msg += f"  {directory}\n"
 
-    if auto_yes or _user_confirmation():
+    if auto_yes or _user_confirmation(confirmation_msg):
         for directory in directories_to_clean:
             if directory.exists():
                 shutil.rmtree(directory)

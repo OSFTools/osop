@@ -12,7 +12,6 @@ Notes
 
 # Ensure the top level directory has been added to PYTHONPATH
 import argparse
-from datetime import datetime
 import logging
 import os
 
@@ -21,6 +20,7 @@ from yaml.loader import SafeLoader
 
 # import local modules for function usage
 from osop.ens_plotting import plot_forecasts
+from osop.logging_utils import build_logfile_path, configure_script_logging
 
 
 def parse_args():
@@ -74,21 +74,12 @@ if __name__ == "__main__":
 
     # unpack args and reformat if needed.
 
-    logfile = os.path.join(
+    logfile = build_logfile_path(
         args.logdir,
-        f"plots_log_{args.variable}_{args.centre}_{args.month}_{datetime.today().strftime('%Y.%m.%d_%H.%M.%S')}.txt",
+        "plots_log",
+        (args.variable, args.centre, args.month),
     )
-
-    loglev = logging.INFO  # can be an argument later if needed
-    logging.basicConfig(
-        level=loglev,
-        filename=logfile,
-        encoding="utf-8",
-        filemode="w",
-        format="{asctime} - {levelname} - {message}",
-        style="{",
-        datefmt="%Y.%m.%d %H.%M",
-    )
+    configure_script_logging(logfile)
 
     logger = logging.getLogger(__name__)
 

@@ -181,6 +181,10 @@ explained above.
 - Forecast plots: `{base}/forecast/plots`
 - Logs: `{base}/logfiles`
 
+Each script writes a timestamped logfile into `logdir`. The top-level
+orchestrator also writes a `run_all_*.txt` file so you can trace the
+overall pipeline run alongside step-specific logs.
+
 If the default config is unchanged, output is under `./output/single_script`.
 
 The rest of these instructions assume the files are stored under the

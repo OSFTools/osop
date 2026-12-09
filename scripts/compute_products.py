@@ -6,7 +6,6 @@
 
 # Ensure the top level directory has been added to PYTHONPATH
 import argparse
-from datetime import datetime
 import logging
 
 # import functions
@@ -17,6 +16,7 @@ from yaml.loader import SafeLoader
 
 # import needed local functions
 from osop.compute_products_func import calc_products, calc_products_mme
+from osop.logging_utils import build_logfile_path, configure_script_logging
 from osop.pycpt_convert import process_grib_to_pycpt
 
 logger = logging.getLogger(__name__)
@@ -81,20 +81,12 @@ if __name__ == "__main__":
     args = parse_args()
 
     # start logging - need to know logdir location before we can set it up
-    logfile = os.path.join(
+    logfile = build_logfile_path(
         args.logdir,
-        f"products_log_{args.variable}_{args.centre}_{args.month}_{datetime.today().strftime('%Y.%m.%d_%H.%M.%S')}.txt",
+        "products_log",
+        (args.variable, args.centre, args.month),
     )
-    loglev = logging.INFO  # can be an argument later if needed
-    logging.basicConfig(
-        level=loglev,
-        filename=logfile,
-        encoding="utf-8",
-        filemode="w",
-        format="{asctime} - {levelname} - {message}",
-        style="{",
-        datefmt="%Y.%m.%d %H.%M",
-    )
+    configure_script_logging(logfile)
 
     # unpack args and reformat if needed
     centre = args.centre

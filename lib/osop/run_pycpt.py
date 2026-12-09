@@ -139,15 +139,13 @@ def process_pycpt(
 
         # Skip if either file missing
         if not Path(Hcast_fname).is_file():
-            warnings.warn(
-                f"Missing hindcast pycpt file for service '{svc}': {Hcast_fname} - skipping"
+            raise FileNotFoundError(
+                f"Hindcast pycpt file not found: {Hcast_fname} for service '{svc}'"
             )
-            continue
         if not Path(Fcast_fname).is_file():
-            warnings.warn(
-                f"Missing forecast pycpt file for service '{svc}': {Fcast_fname} - skipping"
+            raise FileNotFoundError(
+                f"Forecast pycpt file not found: {Fcast_fname} for service '{svc}'"
             )
-            continue
 
         hindcast_files.append(Hcast_fname)
         forecast_files.append(Fcast_fname)

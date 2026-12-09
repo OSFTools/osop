@@ -14,6 +14,8 @@ import requests
 import rioxarray  # noqa: F401 - required to register rasterio engine with xarray
 import xarray as xr
 
+from osop.logging_utils import build_logfile_path, configure_script_logging
+
 logger = logging.getLogger(__name__)
 
 
@@ -246,21 +248,8 @@ def unpack_args_and_run(args):
     pycpt = args.pycpt
 
     # start logging - need to know logdir location before we can set it up
-    logfile = (
-        Path(args.logdir)
-        / f"chirps_log_{datetime.today().strftime('%Y.%m.%d_%H.%M.%S')}.txt"
-    )
-
-    loglev = logging.INFO  # can be an argument later if needed
-    logging.basicConfig(
-        level=loglev,
-        filename=logfile,
-        encoding="utf-8",
-        filemode="w",
-        format="{asctime} - {levelname} - {message}",
-        style="{",
-        datefmt="%Y.%m.%d %H.%M",
-    )
+    logfile = build_logfile_path(args.logdir, "chirps_log")
+    configure_script_logging(logfile)
 
     month = int(args.month)
     leadtime_month = [int(l) - 1 for l in args.leads.split(",")]

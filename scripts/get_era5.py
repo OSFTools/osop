@@ -14,9 +14,9 @@ import cdsapi
 warnings.filterwarnings("ignore")
 
 import argparse
-from datetime import datetime
 import logging
 
+from osop.logging_utils import build_logfile_path, configure_script_logging
 from osop.pycpt_convert import process_grib_to_pycpt
 from osop.util import download_and_rename_cds
 
@@ -127,20 +127,12 @@ if __name__ == "__main__":
     pycpt = args.pycpt
 
     # start logging - need to know logdir location before we can set it up
-    logfile = os.path.join(
+    logfile = build_logfile_path(
         args.logdir,
-        f"era5_log_{args.variable}_{args.month}_{datetime.today().strftime('%Y.%m.%d_%H.%M.%S')}.txt",
+        "era5_log",
+        (args.variable, args.month),
     )
-    loglev = logging.INFO  # can be an argument later if needed
-    logging.basicConfig(
-        level=loglev,
-        filename=logfile,
-        encoding="utf-8",
-        filemode="w",
-        format="{asctime} - {levelname} - {message}",
-        style="{",
-        datefmt="%Y.%m.%d %H.%M",
-    )
+    configure_script_logging(logfile)
 
     month = int(args.month)
     leadtime_month = [int(l) - 1 for l in args.leads.split(",")]

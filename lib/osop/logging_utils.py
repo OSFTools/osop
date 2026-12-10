@@ -68,6 +68,7 @@ def configure_script_logging(
     pathlib.Path
         Resolved logfile path.
     """
+    logfile = Path(logfile)
     logfile.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=level,

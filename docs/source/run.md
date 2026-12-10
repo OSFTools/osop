@@ -184,22 +184,33 @@ explained above.
 Each script writes a timestamped logfile into `logdir`. The top-level
 orchestrator also writes a `run_all_*.txt` file so you can trace the
 overall pipeline run alongside step-specific logs.
+When `run_all.py` starts, it prints the exact orchestrator logfile path to
+stdout.
 
 If the default config is unchanged, output is under `./output/single_script`.
 
-The rest of these instructions assume the files are stored under the
-output folder. These instructions show how to navigate via terminal
-using Gitbash. Type `cd output/data/master/hindcast/plots` and then
-type `ls`. This will bring up a list of appropriate plots. From here
-copy a file name and type code `pastefile` and enter. This should
-bring up an image output.
+The rest of these instructions assume the files are stored under the default
+`./output/single_script` folder. To inspect hindcast plots, run:
+
+```bash
+cd output/single_script/hindcast/plots
+ls
+```
 
 If you receive an error and want to debug it, you may wish to see the
-logfiles. To do that you can go to `cd
-./output/data/master/hindcast/logfiles`. This is where output of the
-code is stored for checking each time it is run. If an error is
-received it will be captured here. It can be accessed the same way as
-the image plots.
+logfiles. To inspect logs under the default config, run:
+
+```bash
+cd output/single_script/logfiles
+ls
+```
+
+Step-level script logs and the `run_all_*.txt` orchestrator log are stored
+there.
 
 Forecasts are stored in a slightly different location if nothing has
-been changed by user inputs `cd ./output/data/master/forecasts/plots`.
+been changed by user inputs:
+
+```bash
+cd ./output/single_script/forecast/plots
+```

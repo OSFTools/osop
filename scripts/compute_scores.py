@@ -123,19 +123,21 @@ if __name__ == "__main__":
     # get remaining arguments from yml file
     ymllocation = os.path.join(downloaddir, "parseyml.yml")
 
-    with open(ymllocation, "r") as stream:
-        try:
+    try:
+        with open(ymllocation, "r") as stream:
             services_doc = yaml.load(stream, Loader=SafeLoader)
-            ServicesRaw = services_doc["Services"]
+        ServicesRaw = services_doc["Services"]
 
-            # Convert Services back the original dictionary (service -> value)
-            # Remove Weights
-            Services = {
-                svc: (val[0] if isinstance(val, (list, tuple)) else val)
-                for svc, val in ServicesRaw.items()
-            }
-        except yaml.YAMLError as e:
-            logger.error(f"Error reading YAML file: {e}", stack_info=True)
+        # Convert Services back the original dictionary (service -> value)
+        # Remove Weights
+        Services = {
+            svc: (val[0] if isinstance(val, (list, tuple)) else val)
+            for svc, val in ServicesRaw.items()
+        }
+    except Exception as exc:
+        raise RuntimeError(
+            f"Unable to read service configuration: {ymllocation}"
+        ) from exc
 
     if args.years:
         config["hcstarty"] = args.years[0]

@@ -518,7 +518,7 @@ def _clean_files(config: dict[str, Any], auto_yes: bool = False) -> None:
         print("No files deleted. Continuing")
 
 
-def run_pipeline(config: dict[str, Any], script_dir: Path):
+def run_pipeline(config: dict[str, Any], script_dir: Path) -> None:
     """Execute configured hindcast and forecast workflows.
 
     Parameters
@@ -530,8 +530,8 @@ def run_pipeline(config: dict[str, Any], script_dir: Path):
 
     Returns
     -------
-    int
-        Process-style status code: ``0`` for success, ``1`` if any step fails.
+    None
+        This function raises on failures and returns on success.
     """
     paths = config["paths"]
     params = config["parameters"]
@@ -742,7 +742,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None):
+def main(argv: list[str] | None = None) -> int:
     """Run the orchestration CLI entrypoint.
 
     Parameters
@@ -758,9 +758,14 @@ def main(argv: list[str] | None = None):
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    log_file: Path | None = None
+
     config_path = Path(args.config).expanduser().resolve()
     loaded = load_config(config_path)
     validated = validate_config(loaded)
+
+    _clean_files(validated, auto_yes=args.yes)
+    Path(validated["paths"]["logdir"]).mkdir(parents=True, exist_ok=True)
 
     timestamp_value = datetime.today()
     log_file = (
@@ -777,12 +782,10 @@ def main(argv: list[str] | None = None):
         datefmt="%Y.%m.%d %H.%M",
         force=True,
     )
-
-    _clean_files(validated, auto_yes=args.yes)
+    print(f"Logs will be written to: {log_file.resolve().parent}")
 
     script_dir = Path(__file__).resolve().parent
     run_pipeline(validated, script_dir)
-    logger.info("run_all completed successfully")
 
 
 if __name__ == "__main__":

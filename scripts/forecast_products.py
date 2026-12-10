@@ -208,27 +208,27 @@ if __name__ == "__main__":
         ServicesRaw = {
             svc: [sid, weight] for svc, (sid, weight) in ServicesPairs.items()
         }
-
-    except FileNotFoundError:
-        logger.error(f"YAML file not found: {ymllocation}", stack_info=True)
-    except (yaml.YAMLError, KeyError, TypeError) as e:
-        logger.error(f"Error reading or parsing YAML file: {e}", stack_info=True)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Unable to read service configuration: {ymllocation}"
+        ) from exc
 
     ymllocation_hc = os.path.join(downloadhcdir, "parseyml.yml")
 
-    with open(ymllocation_hc, "r") as stream:
-        try:
+    try:
+        with open(ymllocation_hc, "r") as stream:
             # Converts yaml document to python object
             services_hc = yaml.load(stream, Loader=SafeLoader)
-            ServicesRaw_hc = services_hc["Services"]
-            # Converts contents to usable dictionary
-            Services_hc = {
-                svc: (val[0] if isinstance(val, (list, tuple)) else val)
-                for svc, val in ServicesRaw_hc.items()
-            }
-        except yaml.YAMLError as e:
-            logger.error(f"Error reading YAML file: {e}", stack_info=True)
-            raise e
+        ServicesRaw_hc = services_hc["Services"]
+        # Converts contents to usable dictionary
+        Services_hc = {
+            svc: (val[0] if isinstance(val, (list, tuple)) else val)
+            for svc, val in ServicesRaw_hc.items()
+        }
+    except Exception as exc:
+        raise RuntimeError(
+            f"Unable to read service configuration: {ymllocation_hc}"
+        ) from exc
 
     if args.years:
         config["hcstarty"] = args.years[0]
@@ -342,3 +342,4 @@ if __name__ == "__main__":
             )
     else:
         print("Pycpt calibration off")
+        logger.info("Pycpt calibration off")

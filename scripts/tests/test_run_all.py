@@ -904,21 +904,23 @@ def test_main_runs_pipeline(tmp_path):
     with cfg_path.open("w", encoding="utf-8") as f:
         yaml.safe_dump(_minimal_config(tmp_path), f)
     with patch.object(run_all, "_run_step", return_value=0):
-        assert run_all.main(["--config", str(cfg_path)]) == 0
+        assert run_all.main(["--config", str(cfg_path)]) is None
 
 
 def test_main_config_error(tmp_path):
-    """An invalid config causes main() to print an error and return 2."""
+    """An invalid config causes main() to raise ConfigError."""
     run_all = _get_run_all()
     cfg_path = tmp_path / "bad.yml"
     cfg_path.write_text("workflow:\n  hindcast: true\n", encoding="utf-8")
-    assert run_all.main(["--config", str(cfg_path)]) == 2
+    with pytest.raises(run_all.ConfigError, match="Missing required section"):
+        run_all.main(["--config", str(cfg_path)])
 
 
 def test_main_missing_config(tmp_path):
-    """A missing config file causes main() to return 2."""
+    """A missing config file causes main() to raise ConfigError."""
     run_all = _get_run_all()
-    assert run_all.main(["--config", str(tmp_path / "nonexistent.yml")]) == 2
+    with pytest.raises(run_all.ConfigError, match="Config file not found"):
+        run_all.main(["--config", str(tmp_path / "nonexistent.yml")])
 
 
 def test_main_keeps_orchestrator_log_after_cleanup(tmp_path):
@@ -936,21 +938,19 @@ def test_main_keeps_orchestrator_log_after_cleanup(tmp_path):
     (logdir / "stale.txt").write_text("stale", encoding="utf-8")
 
     with patch.object(run_all, "run_pipeline", return_value=None):
-        assert run_all.main(["--config", str(cfg_path), "--yes"]) == 0
+        assert run_all.main(["--config", str(cfg_path), "--yes"]) is None
 
     assert not (logdir / "stale.txt").exists()
     assert list(logdir.glob("run_all_*.txt"))
 
 
-def test_main_runtime_error_prints_pipeline_failure(tmp_path, capsys):
-    """Main reports pipeline runtime failures with a clear stderr message."""
+def test_main_runtime_error_raises(tmp_path):
+    """Main propagates pipeline runtime failures."""
     run_all = _get_run_all()
     cfg_path = tmp_path / "config.yml"
     with cfg_path.open("w", encoding="utf-8") as handle:
         yaml.safe_dump(_minimal_config(tmp_path), handle)
 
     with patch.object(run_all, "run_pipeline", side_effect=RuntimeError("forced")):
-        assert run_all.main(["--config", str(cfg_path), "--yes"]) == 1
-
-    captured = capsys.readouterr()
-    assert "Pipeline failed: forced" in captured.err
+        with pytest.raises(RuntimeError, match="forced"):
+            run_all.main(["--config", str(cfg_path), "--yes"])

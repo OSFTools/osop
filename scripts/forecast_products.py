@@ -13,7 +13,6 @@ Notes
 
 # Ensure the top level directory has been added to PYTHONPATH
 import argparse
-from datetime import datetime
 import logging
 import os
 
@@ -22,6 +21,7 @@ from yaml.loader import SafeLoader
 
 # import local modules for function usage
 from osop.compare_terciles import compute_forecast, mme_products
+from osop.logging_utils import build_logfile_path, configure_script_logging
 from osop.pycpt_convert import process_grib_to_pycpt
 from osop.run_pycpt import process_pycpt
 
@@ -100,22 +100,12 @@ if __name__ == "__main__":
     # get command line args
     args = parse_args()
 
-    logfile = os.path.join(
+    logfile = build_logfile_path(
         args.logdir,
-        f"products_log_{args.variable}_{args.centre}_{args.month}_{datetime.today().strftime('%Y.%m.%d_%H.%M.%S')}.txt",
+        "products_log",
+        (args.variable, args.centre, args.month),
     )
-    loglev = logging.INFO  # can be an argument later if needed
-    logging.basicConfig(
-        level=loglev,
-        filename=logfile,
-        encoding="utf-8",
-        filemode="w",
-        format="{asctime} - {levelname} - {message}",
-        style="{",
-        datefmt="%Y.%m.%d %H.%M",
-    )
-    # Route warnings.warn(...) messages into the configured logging handlers.
-    logging.captureWarnings(True)
+    configure_script_logging(logfile, capture_warnings=True)
 
     # unpack args and reformat if needed
     centre = args.centre
@@ -218,27 +208,27 @@ if __name__ == "__main__":
         ServicesRaw = {
             svc: [sid, weight] for svc, (sid, weight) in ServicesPairs.items()
         }
-
-    except FileNotFoundError:
-        logger.error(f"YAML file not found: {ymllocation}", stack_info=True)
-    except (yaml.YAMLError, KeyError, TypeError) as e:
-        logger.error(f"Error reading or parsing YAML file: {e}", stack_info=True)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Unable to read service configuration: {ymllocation}"
+        ) from exc
 
     ymllocation_hc = os.path.join(downloadhcdir, "parseyml.yml")
 
-    with open(ymllocation_hc, "r") as stream:
-        try:
+    try:
+        with open(ymllocation_hc, "r") as stream:
             # Converts yaml document to python object
             services_hc = yaml.load(stream, Loader=SafeLoader)
-            ServicesRaw_hc = services_hc["Services"]
-            # Converts contents to usable dictionary
-            Services_hc = {
-                svc: (val[0] if isinstance(val, (list, tuple)) else val)
-                for svc, val in ServicesRaw_hc.items()
-            }
-        except yaml.YAMLError as e:
-            logger.error(f"Error reading YAML file: {e}", stack_info=True)
-            raise e
+        ServicesRaw_hc = services_hc["Services"]
+        # Converts contents to usable dictionary
+        Services_hc = {
+            svc: (val[0] if isinstance(val, (list, tuple)) else val)
+            for svc, val in ServicesRaw_hc.items()
+        }
+    except Exception as exc:
+        raise RuntimeError(
+            f"Unable to read service configuration: {ymllocation_hc}"
+        ) from exc
 
     if args.years:
         config["hcstarty"] = args.years[0]
@@ -352,3 +342,4 @@ if __name__ == "__main__":
             )
     else:
         print("Pycpt calibration off")
+        logger.info("Pycpt calibration off")

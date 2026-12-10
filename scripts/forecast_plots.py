@@ -12,7 +12,6 @@ Notes
 
 # Ensure the top level directory has been added to PYTHONPATH
 import argparse
-from datetime import datetime
 import logging
 import os
 
@@ -21,6 +20,7 @@ from yaml.loader import SafeLoader
 
 # import local modules for function usage
 from osop.ens_plotting import plot_forecasts
+from osop.logging_utils import build_logfile_path, configure_script_logging
 
 
 def parse_args():
@@ -74,21 +74,12 @@ if __name__ == "__main__":
 
     # unpack args and reformat if needed.
 
-    logfile = os.path.join(
+    logfile = build_logfile_path(
         args.logdir,
-        f"plots_log_{args.variable}_{args.centre}_{args.month}_{datetime.today().strftime('%Y.%m.%d_%H.%M.%S')}.txt",
+        "plots_log",
+        (args.variable, args.centre, args.month),
     )
-
-    loglev = logging.INFO  # can be an argument later if needed
-    logging.basicConfig(
-        level=loglev,
-        filename=logfile,
-        encoding="utf-8",
-        filemode="w",
-        format="{asctime} - {levelname} - {message}",
-        style="{",
-        datefmt="%Y.%m.%d %H.%M",
-    )
+    configure_script_logging(logfile)
 
     logger = logging.getLogger(__name__)
 
@@ -125,24 +116,26 @@ if __name__ == "__main__":
     # get remaining arguments from yml file
     ymllocation = os.path.join(downloaddir, "parseyml.yml")
 
-    with open(ymllocation, "r") as stream:
-        try:
+    try:
+        with open(ymllocation, "r") as stream:
             services_doc = yaml.load(stream, Loader=SafeLoader)
-            ServicesRaw = services_doc["Services"]
+        ServicesRaw = services_doc["Services"]
 
-            # Convert Services back the original dictionary (service -> value)
-            # Remove Weights
-            Services = {
-                svc: (val[0] if isinstance(val, (list, tuple)) else val)
-                for svc, val in ServicesRaw.items()
-            }
-            mme_svcs = ",".join(
-                svc
-                for svc, val in ServicesRaw.items()
-                if isinstance(val, (list, tuple)) and len(val) > 1 and val[1] != 0
-            )
-        except yaml.YAMLError as e:
-            logger.error(f"Error reading YAML file: {e}", stack_info=True)
+        # Convert Services back the original dictionary (service -> value)
+        # Remove Weights
+        Services = {
+            svc: (val[0] if isinstance(val, (list, tuple)) else val)
+            for svc, val in ServicesRaw.items()
+        }
+        mme_svcs = ",".join(
+            svc
+            for svc, val in ServicesRaw.items()
+            if isinstance(val, (list, tuple)) and len(val) > 1 and val[1] != 0
+        )
+    except Exception as exc:
+        raise RuntimeError(
+            f"Unable to read service configuration: {ymllocation}"
+        ) from exc
 
     # add arguments to config
     config = dict(

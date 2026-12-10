@@ -10,7 +10,6 @@ It takes the pycpt files formatted from pycpt_convert as inputs and outputs the 
 
 import logging
 from pathlib import Path
-import warnings
 
 logger = logging.getLogger(__name__)
 
@@ -139,15 +138,13 @@ def process_pycpt(
 
         # Skip if either file missing
         if not Path(Hcast_fname).is_file():
-            warnings.warn(
-                f"Missing hindcast pycpt file for service '{svc}': {Hcast_fname} - skipping"
+            raise FileNotFoundError(
+                f"Hindcast pycpt file not found: {Hcast_fname} for service '{svc}'"
             )
-            continue
         if not Path(Fcast_fname).is_file():
-            warnings.warn(
-                f"Missing forecast pycpt file for service '{svc}': {Fcast_fname} - skipping"
+            raise FileNotFoundError(
+                f"Forecast pycpt file not found: {Fcast_fname} for service '{svc}'"
             )
-            continue
 
         hindcast_files.append(Hcast_fname)
         forecast_files.append(Fcast_fname)
@@ -205,22 +202,16 @@ def calibrate(
 
     # Load each predictor pair
     for Hfname, Ffname, pname in zip(Hfnames, Ffnames, predictor_names):
-        try:
-            ds_hindcast = xr.open_dataset(Hfname)
-            ds_forecast = xr.open_dataset(Ffname)
+        ds_hindcast = xr.open_dataset(Hfname)
+        ds_forecast = xr.open_dataset(Ffname)
 
-            # Extract variables (assumes one variable per file)
-            X_hindcast = list(ds_hindcast.data_vars.values())[0]
-            F_forecast = list(ds_forecast.data_vars.values())[0]
+        # Extract variables (assumes one variable per file)
+        X_hindcast = list(ds_hindcast.data_vars.values())[0]
+        F_forecast = list(ds_forecast.data_vars.values())[0]
 
-            hindcast_data.append(X_hindcast)
-            forecast_data.append(F_forecast)
-            kept_names.append(pname)
-        except Exception as e:
-            warnings.warn(
-                f"Failed to load predictor '{pname}' (H='{Hfname}', F='{Ffname}'): {e} - skipping"
-            )
-            continue
+        hindcast_data.append(X_hindcast)
+        forecast_data.append(F_forecast)
+        kept_names.append(pname)
 
     predictor_names = kept_names
 
@@ -279,15 +270,13 @@ def calibrate(
 
     # only attempt an mme if there is greater than 2 services picked up
     if len(predictor_names) < 2:
-        warnings.warn(
-            f"Skipping MME: only {len(predictor_names)} predictor available ({predictor_names}). "
-            "MME requires at least 2 predictors."
+        raise RuntimeError(
+            "MME requires at least 2 predictors, "
+            f"but only {len(predictor_names)} was available: {predictor_names}."
         )
-        print("Run complete. Outputs saved to:", case_dir)
-        return
 
     ensemble = predictor_names
-    print("this is the models in the mme:", ensemble)
+    logger.info("Using models for MME: %s", ensemble)
 
     det_fcst, pr_fcst, pev_fcst, nextgen_skill = pycpt.construct_mme(
         fcsts,
@@ -333,7 +322,7 @@ def calibrate(
     )
 
     if "station" in Y.coords:
-        print(Y["Name"].to_pandas().to_string())
+        logger.info("Station names:\n%s", Y["Name"].to_pandas().to_string())
 
     # location_selector = {'X': 42.75, 'Y': -75.88}  # example for gridded data
     # location_selector = {'station': '11602'}  # example for station data
@@ -358,5 +347,5 @@ def calibrate(
     )
     plt.close("all")
 
-    print("Run complete. Outputs saved to:", case_dir)
+    print("Run complete. Outputs saved to: %s", case_dir)
     return

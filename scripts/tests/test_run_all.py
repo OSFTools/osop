@@ -657,43 +657,42 @@ def test_select_centres_empty_raises(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_hindcast_returns_zero(tmp_path):
-    """Hindcast pipeline returns 0 when all steps succeed."""
+def test_hindcast_runs_without_error(tmp_path):
+    """Hindcast pipeline completes without raising when all steps succeed."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = True
     config["workflow"]["forecast"] = False
     with patch.object(run_all, "_run_step", return_value=0):
-        rc = run_all.run_pipeline(
+        run_all.run_pipeline(
             run_all.validate_config(config),
             script_dir=Path(__file__).resolve().parents[1],
         )
-    assert rc == 0
 
 
 def test_hindcast_no_method_omits_flag(tmp_path):
-    """Hindcast pipeline without a plot method omits --method from the plots command."""
+    """Hindcast pipeline without a plot method omits --method from plots."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = True
     config["parameters"]["method"] = None
     with patch.object(run_all, "_run_step", return_value=0):
-        rc = run_all.run_pipeline(
+        run_all.run_pipeline(
             run_all.validate_config(config),
             script_dir=Path(__file__).resolve().parents[1],
         )
-    assert rc == 0
 
 
-def test_hindcast_step_failure_returns_nonzero(tmp_path):
-    """Any failing step causes the pipeline to return 1."""
+def test_hindcast_step_failure_raises_runtime_error(tmp_path):
+    """Any failing hindcast step raises RuntimeError."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = True
     config["centres"] = ["ukmo"]
     validated = run_all.validate_config(config)
     with patch.object(run_all, "_run_step", return_value=1):
-        assert run_all.run_pipeline(validated, Path(__file__).resolve().parents[1]) == 1
+        with pytest.raises(RuntimeError, match="ERA5 download failed"):
+            run_all.run_pipeline(validated, Path(__file__).resolve().parents[1])
 
 
 def test_hindcast_mme_skips_download(tmp_path):
@@ -717,8 +716,8 @@ def test_hindcast_mme_skips_download(tmp_path):
     assert "compute_products.py" in script_names
 
 
-def test_hindcast_products_failure_skips_scores_plots(tmp_path):
-    """A products failure skips scores and plots for that centre."""
+def test_hindcast_products_failure_raises_runtime_error(tmp_path):
+    """A products failure raises RuntimeError."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = True
@@ -729,11 +728,12 @@ def test_hindcast_products_failure_skips_scores_plots(tmp_path):
         return 1 if Path(command[1]).name == "compute_products.py" else 0
 
     with patch.object(run_all, "_run_step", side_effect=selective_fail):
-        assert run_all.run_pipeline(validated, Path(__file__).resolve().parents[1]) == 1
+        with pytest.raises(RuntimeError, match="Hindcast products computation failed"):
+            run_all.run_pipeline(validated, Path(__file__).resolve().parents[1])
 
 
-def test_hindcast_scores_failure_skips_plots(tmp_path):
-    """A scores failure skips plots for that centre."""
+def test_hindcast_scores_failure_raises_runtime_error(tmp_path):
+    """A scores failure raises RuntimeError."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = True
@@ -744,11 +744,12 @@ def test_hindcast_scores_failure_skips_plots(tmp_path):
         return 1 if Path(command[1]).name == "compute_scores.py" else 0
 
     with patch.object(run_all, "_run_step", side_effect=selective_fail):
-        assert run_all.run_pipeline(validated, Path(__file__).resolve().parents[1]) == 1
+        with pytest.raises(RuntimeError, match="Hindcast scores computation failed"):
+            run_all.run_pipeline(validated, Path(__file__).resolve().parents[1])
 
 
-def test_hindcast_plots_failure_recorded(tmp_path):
-    """A plots failure is recorded in the failures list."""
+def test_hindcast_plots_failure_raises_runtime_error(tmp_path):
+    """A plots failure raises RuntimeError."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = True
@@ -759,7 +760,8 @@ def test_hindcast_plots_failure_recorded(tmp_path):
         return 1 if Path(command[1]).name == "plot_verification.py" else 0
 
     with patch.object(run_all, "_run_step", side_effect=selective_fail):
-        assert run_all.run_pipeline(validated, Path(__file__).resolve().parents[1]) == 1
+        with pytest.raises(RuntimeError, match="Hindcast plots generation failed"):
+            run_all.run_pipeline(validated, Path(__file__).resolve().parents[1])
 
 
 # ---------------------------------------------------------------------------
@@ -767,22 +769,21 @@ def test_hindcast_plots_failure_recorded(tmp_path):
 # ---------------------------------------------------------------------------
 
 
-def test_forecast_returns_zero(tmp_path):
-    """Forecast pipeline returns 0 when all steps succeed."""
+def test_forecast_runs_without_error(tmp_path):
+    """Forecast pipeline completes without raising when all steps succeed."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = False
     config["workflow"]["forecast"] = True
     with patch.object(run_all, "_run_step", return_value=0):
-        rc = run_all.run_pipeline(
+        run_all.run_pipeline(
             run_all.validate_config(config),
             script_dir=Path(__file__).resolve().parents[1],
         )
-    assert rc == 0
 
 
-def test_forecast_step_failure_returns_nonzero(tmp_path):
-    """Any failing step causes the forecast pipeline to return 1."""
+def test_forecast_step_failure_raises_runtime_error(tmp_path):
+    """Any failing forecast step raises RuntimeError."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = False
@@ -790,7 +791,8 @@ def test_forecast_step_failure_returns_nonzero(tmp_path):
     config["centres"] = ["ukmo"]
     validated = run_all.validate_config(config)
     with patch.object(run_all, "_run_step", return_value=1):
-        assert run_all.run_pipeline(validated, Path(__file__).resolve().parents[1]) == 1
+        with pytest.raises(RuntimeError, match="Forecast download failed"):
+            run_all.run_pipeline(validated, Path(__file__).resolve().parents[1])
 
 
 def test_forecast_mme_skips_download(tmp_path):
@@ -816,8 +818,8 @@ def test_forecast_mme_skips_download(tmp_path):
     assert "forecast_plots.py" in script_names
 
 
-def test_forecast_products_failure_skips_plots(tmp_path):
-    """A forecast products failure skips plots for that centre."""
+def test_forecast_products_failure_raises_runtime_error(tmp_path):
+    """A forecast products failure raises RuntimeError."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = False
@@ -829,11 +831,12 @@ def test_forecast_products_failure_skips_plots(tmp_path):
         return 1 if Path(command[1]).name == "forecast_products.py" else 0
 
     with patch.object(run_all, "_run_step", side_effect=selective_fail):
-        assert run_all.run_pipeline(validated, Path(__file__).resolve().parents[1]) == 1
+        with pytest.raises(RuntimeError, match="Forecast products computation failed"):
+            run_all.run_pipeline(validated, Path(__file__).resolve().parents[1])
 
 
-def test_forecast_plots_failure_recorded(tmp_path):
-    """A forecast plots failure is recorded in the failures list."""
+def test_forecast_plots_failure_raises_runtime_error(tmp_path):
+    """A forecast plots failure raises RuntimeError."""
     run_all = _get_run_all()
     config = _minimal_config(tmp_path)
     config["workflow"]["hindcast"] = False
@@ -845,7 +848,8 @@ def test_forecast_plots_failure_recorded(tmp_path):
         return 1 if Path(command[1]).name == "forecast_plots.py" else 0
 
     with patch.object(run_all, "_run_step", side_effect=selective_fail):
-        assert run_all.run_pipeline(validated, Path(__file__).resolve().parents[1]) == 1
+        with pytest.raises(RuntimeError, match="Forecast plots generation failed"):
+            run_all.run_pipeline(validated, Path(__file__).resolve().parents[1])
 
 
 # ---------------------------------------------------------------------------
@@ -860,12 +864,11 @@ def test_run_pipeline_writes_services(tmp_path):
     validated = run_all.validate_config(config)
 
     with patch.object(run_all, "_run_step", return_value=0):
-        rc = run_all.run_pipeline(
+        run_all.run_pipeline(
             validated,
             script_dir=Path(__file__).resolve().parents[1],
         )
 
-    assert rc == 0
     parseyml_hc = Path(validated["paths"]["hindcast"]["downloads"]) / "parseyml.yml"
     parseyml_fc = Path(validated["paths"]["forecast"]["downloads"]) / "parseyml.yml"
     assert parseyml_hc.exists()
@@ -901,18 +904,53 @@ def test_main_runs_pipeline(tmp_path):
     with cfg_path.open("w", encoding="utf-8") as f:
         yaml.safe_dump(_minimal_config(tmp_path), f)
     with patch.object(run_all, "_run_step", return_value=0):
-        assert run_all.main(["--config", str(cfg_path)]) == 0
+        assert run_all.main(["--config", str(cfg_path)]) is None
 
 
 def test_main_config_error(tmp_path):
-    """An invalid config causes main() to print an error and return 2."""
+    """An invalid config causes main() to raise ConfigError."""
     run_all = _get_run_all()
     cfg_path = tmp_path / "bad.yml"
     cfg_path.write_text("workflow:\n  hindcast: true\n", encoding="utf-8")
-    assert run_all.main(["--config", str(cfg_path)]) == 2
+    with pytest.raises(run_all.ConfigError, match="Missing required section"):
+        run_all.main(["--config", str(cfg_path)])
 
 
 def test_main_missing_config(tmp_path):
-    """A missing config file causes main() to return 2."""
+    """A missing config file causes main() to raise ConfigError."""
     run_all = _get_run_all()
-    assert run_all.main(["--config", str(tmp_path / "nonexistent.yml")]) == 2
+    with pytest.raises(run_all.ConfigError, match="Config file not found"):
+        run_all.main(["--config", str(tmp_path / "nonexistent.yml")])
+
+
+def test_main_keeps_orchestrator_log_after_cleanup(tmp_path):
+    """Main keeps a fresh run_all log even when clean_outputs is enabled."""
+    run_all = _get_run_all()
+    cfg = _minimal_config(tmp_path)
+    cfg["workflow"]["clean_outputs"] = True
+    cfg["workflow"]["clean_downloads"] = False
+
+    cfg_path = tmp_path / "config.yml"
+    cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+
+    logdir = tmp_path / "out" / "logfiles"
+    logdir.mkdir(parents=True, exist_ok=True)
+    (logdir / "stale.txt").write_text("stale", encoding="utf-8")
+
+    with patch.object(run_all, "run_pipeline", return_value=None):
+        assert run_all.main(["--config", str(cfg_path), "--yes"]) is None
+
+    assert not (logdir / "stale.txt").exists()
+    assert list(logdir.glob("run_all_*.txt"))
+
+
+def test_main_runtime_error_raises(tmp_path):
+    """Main propagates pipeline runtime failures."""
+    run_all = _get_run_all()
+    cfg_path = tmp_path / "config.yml"
+    with cfg_path.open("w", encoding="utf-8") as handle:
+        yaml.safe_dump(_minimal_config(tmp_path), handle)
+
+    with patch.object(run_all, "run_pipeline", side_effect=RuntimeError("forced")):
+        with pytest.raises(RuntimeError, match="forced"):
+            run_all.main(["--config", str(cfg_path), "--yes"])

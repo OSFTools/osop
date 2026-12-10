@@ -13,6 +13,7 @@ legacy shell runner while avoiding shell-specific behavior.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import logging
 import os
 from pathlib import Path
@@ -383,8 +384,7 @@ def configure_pycpt(subprocess_env: dict[str, str]) -> None:
         cpt_exe = Path(cpt_bin_dir) / "CPT.exe"
 
         if not cpt_exe.exists():
-            logger.info(f"WARNING: CPT executable not found: {cpt_exe}")
-            return
+            raise FileNotFoundError(f"CPT executable not found: {cpt_exe}")
 
         orig_init = cptcore.CPT.__init__
 
@@ -395,7 +395,7 @@ def configure_pycpt(subprocess_env: dict[str, str]) -> None:
         cptcore.CPT.__init__ = patched_init
         logger.info("pyCPT Windows only monkeypatch applied in memory")
     except Exception as exc:
-        print("WARNING: Windows pyCPT monkeypatch failed:", exc)
+        raise RuntimeError("Windows pyCPT monkeypatch failed") from exc
 
 
 def _build_common_args(config: dict[str, Any], downloaddir: str) -> list[str]:
@@ -518,7 +518,7 @@ def _clean_files(config: dict[str, Any], auto_yes: bool = False) -> None:
         print("No files deleted. Continuing")
 
 
-def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
+def run_pipeline(config: dict[str, Any], script_dir: Path) -> None:
     """Execute configured hindcast and forecast workflows.
 
     Parameters
@@ -530,8 +530,8 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
 
     Returns
     -------
-    int
-        Process-style status code: ``0`` for success, ``1`` if any step fails.
+    None
+        This function raises on failures and returns on success.
     """
     paths = config["paths"]
     params = config["parameters"]
@@ -539,7 +539,8 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
     centres = _select_centres(config)
     pycpt_arg = _bool_str(params["pycpt"])
     subprocess_env = _build_subprocess_env(script_dir)
-    configure_pycpt(subprocess_env)
+    if params["pycpt"]:
+        configure_pycpt(subprocess_env)
 
     ensure_directories(paths)
 
@@ -547,8 +548,6 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
     write_services_yaml(config["services"], parseyml_path)
     fc_parseyml = Path(paths["forecast"]["downloads"]) / "parseyml.yml"
     shutil.copy2(parseyml_path, fc_parseyml)
-
-    failures: list[str] = []
 
     if config["workflow"]["hindcast"]:
         era5_cmd = [
@@ -561,7 +560,7 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
             paths["hindcast"]["pycpt"],
         ]
         if _run_step(era5_cmd, env=subprocess_env) != 0:
-            failures.append("era5")
+            raise RuntimeError("ERA5 download failed")
         else:
             print("ERA5 download completed successfully")
 
@@ -581,8 +580,7 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
                     paths["hindcast"]["pycpt"],
                 ]
                 if _run_step(download_cmd, env=subprocess_env) != 0:
-                    failures.append(f"hindcast-download:{centre}")
-                    continue
+                    raise RuntimeError(f"Hindcast download failed for {centre}")
                 else:
                     print(f"Hindcast download for {centre} completed successfully")
 
@@ -602,8 +600,7 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
                 paths["hindcast"]["pycpt"],
             ]
             if _run_step(products_cmd, env=subprocess_env) != 0:
-                failures.append(f"hindcast-products:{centre}")
-                continue
+                raise RuntimeError(f"Hindcast products computation failed for {centre}")
             else:
                 print(
                     f"Hindcast products computation for {centre} completed successfully"
@@ -621,8 +618,7 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
                 paths["hindcast"]["products"],
             ]
             if _run_step(scores_cmd, env=subprocess_env) != 0:
-                failures.append(f"hindcast-scores:{centre}")
-                continue
+                raise RuntimeError(f"Hindcast scores computation failed for {centre}")
             else:
                 print(
                     f"Hindcast scores computation for {centre} completed successfully"
@@ -644,13 +640,9 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
             if params["method"] is not None:
                 plots_cmd.extend(["--method", params["method"]])
             if _run_step(plots_cmd, env=subprocess_env) != 0:
-                failures.append(f"hindcast-plots:{centre}")
-                continue
+                raise RuntimeError(f"Hindcast plots generation failed for {centre}")
             else:
                 print(f"Hindcast plots generation for {centre} completed successfully")
-
-            if _run_step(plots_cmd, env=subprocess_env) != 0:
-                failures.append(f"hindcast-plots:{centre}")
 
     if config["workflow"]["forecast"]:
         for centre in centres:
@@ -671,8 +663,7 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
                     paths["forecast"]["pycpt"],
                 ]
                 if _run_step(forecast_download_cmd, env=subprocess_env) != 0:
-                    failures.append(f"forecast-download:{centre}")
-                    continue
+                    raise RuntimeError(f"Forecast download failed for {centre}")
                 else:
                     print(f"Forecast download for {centre} completed successfully")
 
@@ -700,8 +691,7 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
                 paths["hindcast"]["pycpt"],
             ]
             if _run_step(forecast_products_cmd, env=subprocess_env) != 0:
-                failures.append(f"forecast-products:{centre}")
-                continue
+                raise RuntimeError(f"Forecast products computation failed for {centre}")
             else:
                 print(
                     f"Forecast products computation for {centre} completed successfully"
@@ -723,18 +713,11 @@ def run_pipeline(config: dict[str, Any], script_dir: Path) -> int:
                 str(params["forecast_year"]),
             ]
             if _run_step(forecast_plots_cmd, env=subprocess_env) != 0:
-                failures.append(f"forecast-plots:{centre}")
+                raise RuntimeError(f"Forecast plots generation failed for {centre}")
             else:
                 print(f"Forecast plots generation for {centre} completed successfully")
 
-    if failures:
-        print("Run completed with failures:")
-        for failure in failures:
-            print(f" - {failure}")
-        return 1
-
     print("Run completed successfully")
-    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -775,19 +758,35 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    try:
-        config_path = Path(args.config).expanduser().resolve()
-        loaded = load_config(config_path)
-        validated = validate_config(loaded)
+    log_file: Path | None = None
 
-        _clean_files(validated, auto_yes=args.yes)
+    config_path = Path(args.config).expanduser().resolve()
+    loaded = load_config(config_path)
+    validated = validate_config(loaded)
 
-        script_dir = Path(__file__).resolve().parent
-        return run_pipeline(validated, script_dir)
-    except ConfigError as exc:
-        print(f"Configuration error: {exc}", file=sys.stderr)
-        return 2
+    _clean_files(validated, auto_yes=args.yes)
+    Path(validated["paths"]["logdir"]).mkdir(parents=True, exist_ok=True)
+
+    timestamp_value = datetime.today()
+    log_file = (
+        Path(validated["paths"]["logdir"])
+        / f"run_all_{timestamp_value.strftime('%Y.%m.%d_%H.%M.%S')}.txt"
+    )
+    logging.basicConfig(
+        level=logging.INFO,
+        filename=log_file,
+        encoding="utf-8",
+        filemode="w",
+        format="{asctime} - {levelname} - {message}",
+        style="{",
+        datefmt="%Y.%m.%d %H.%M",
+        force=True,
+    )
+    print(f"Logs will be written to: {log_file.resolve().parent}")
+
+    script_dir = Path(__file__).resolve().parent
+    run_pipeline(validated, script_dir)
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

@@ -341,5 +341,4 @@ if __name__ == "__main__":
                 lead_months=1,
             )
     else:
-        print("Pycpt calibration off")
         logger.info("Pycpt calibration off")

@@ -347,5 +347,5 @@ def calibrate(
     )
     plt.close("all")
 
-    print("Run complete. Outputs saved to: %s", case_dir)
+    print("Run complete. Outputs saved to:", case_dir)
     return

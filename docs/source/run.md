@@ -58,6 +58,8 @@ The configuration file has a number of sections. Example file:
 workflow:
   hindcast: true
   forecast: false
+  clean_downloads: false
+  clean_outputs: false 
 
 parameters:
   month: 5
@@ -117,6 +119,8 @@ services:
 
 - **`hindcast`**: Run hindcast verification (true/false).
 - **`forecast`**: Run generation of forecast outputs (true/false).
+- **`clean_downloads`**: Remove all previous downloads before running the workflow (true/false)
+- **`clean_outputs`**: Removes all previous outputs before running the workflow (true/false)
 
 ### Parameters
 
@@ -180,6 +184,12 @@ explained above.
 - Hindcast plots: `{base}/hindcast/plots`
 - Forecast plots: `{base}/forecast/plots`
 - Logs: `{base}/logfiles`
+
+Each script writes a timestamped logfile into `logdir`. The top-level
+orchestrator also writes a `run_all_*.txt` file so you can trace the
+overall pipeline run alongside step-specific logs.
+When `run_all.py` starts, it prints the exact orchestrator logfile path to
+stdout.
 
 If the default config is unchanged, output is under `./output/single_script`.
 

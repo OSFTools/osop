@@ -6,7 +6,7 @@ workflow:
 
 parameters:
   month: 11  # Forecast initialisation month, from 1 to 12.
-  leads: "2,3,4"  # Positive lead months; lead 1 is the initialisation month.
+  leads: "2"  # Positive lead months; lead 1 is the initialisation month.
   area: "34,22,21,38" # Target area for the forecast (north, west, south, east)
   variable: "total_precipitation"  # Supported values: total_precipitation or 2m_temperature.
   location: "Egypt"  # Map border point of view; use "None" to omit country borders.

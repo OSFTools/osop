@@ -59,7 +59,7 @@ def _build_store_test_inputs(root: Path) -> tuple[Path, dict, set[Path]]:
             "pycpt": True,
             "predictor_area": "40.0,-40.359",
         },
-        "centres": ["ukmo_604", "dwd_22", "ecmwf_51", "mme"],
+        "services": {"ukmo": [604, 1], "dwd": [22, 1], "ecmwf": [51, 1], "mme": [1, 0]},
     }
 
     files = {
@@ -81,7 +81,7 @@ def _build_store_test_inputs(root: Path) -> tuple[Path, dict, set[Path]]:
     for relative_path, content in files.items():
         _write_file(root / relative_path, content)
 
-    expected = {Path("osop_config.yml"), *[Path(path) for path in files]}
+    expected = {config_path, *[root / Path(path) for path in files]}
     return config_path, config, expected
 
 
@@ -100,8 +100,9 @@ def test_store_workshop_data_finds_expected_files(
 
     captured = {}
 
-    def fake_create_tarball(files_to_store, tarball_name):
+    def fake_create_tarball(files_to_store, relative_to_dir, tarball_name):
         captured["files"] = set(files_to_store)
+        captured["relative_to_dir"] = relative_to_dir
         captured["tarball"] = tarball_name
 
     monkeypatch.setattr(prepare_workshop_module, "create_tarball", fake_create_tarball)
@@ -109,6 +110,7 @@ def test_store_workshop_data_finds_expected_files(
     prepare_workshop_module.store_workshop_data(tar_path, config_path)
 
     assert captured["files"] == expected_files
+    assert captured["relative_to_dir"] == root
     assert captured["tarball"] == tar_path
 
 
@@ -234,10 +236,11 @@ def test_roundtrip_tar_delete_and_retrieve_workshop_files(
     for relative_path, content in files.items():
         _write_file(root / relative_path, content)
 
-    monkeypatch.chdir(root)
+    monkeypatch.chdir(tmp_path)
     tar_base = tmp_path / "temp_osop"
     prepare_workshop_module.create_tarball(
-        [Path(path) for path in files],
+        [root / Path(path) for path in files],
+        root,
         tar_base,
     )
     tar_path = tar_base.with_suffix(".tar")

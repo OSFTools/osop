@@ -113,13 +113,15 @@ def store_workshop_data(tarball_name: Path, config_path: Path) -> None:
     config = load_config(config_path)
     validated = validate_config(config)
 
-    files_to_store = find_expected_files(validated, config_path)
-    tarball_name = create_tarball(files_to_store, tarball_name)
+    files_to_store, relative_to_dir = find_expected_files(validated, config_path)
+    tarball_name = create_tarball(files_to_store, relative_to_dir, tarball_name)
 
     print(f"Stored workshop data in tarball: {tarball_name}")
 
 
-def find_expected_files(config: dict[str, Any], config_path: Path) -> list[Path]:
+def find_expected_files(
+    config: dict[str, Any], config_path: Path
+) -> tuple[list[Path], Path]:
     """Use the provided configuration to determine which files are required for storing.
 
     Parameters
@@ -131,8 +133,9 @@ def find_expected_files(config: dict[str, Any], config_path: Path) -> list[Path]
 
     Returns
     -------
-    list[Path]
-        A list of expected file paths based on the configuration.
+    tuple[list[Path], Path]
+        Absolute paths to the expected files and the directory relative to which
+        they should be represented in the archive.
 
     Raises
     ------
@@ -158,8 +161,15 @@ def find_expected_files(config: dict[str, Any], config_path: Path) -> list[Path]
     pycpt_enabled = config["parameters"]["pycpt"]
     pycpt_area_str = ".".join(str(config["parameters"]["predictor_area"]).split(","))
 
+    centres = []
+    for centre, val in config["services"].items():
+        if centre == "mme":
+            continue
+        if centre.startswith("eccc"):
+            centre = "eccc"
+        centres.append(f"{centre}_{val[0]}")
+
     for input_directory in [forecast, hindcast]:
-        centres = [c for c in config["centres"] if c != "mme"]
         for centre in centres:
             expected_files.add(
                 _match_pattern(input_directory, f"{centre}*{area_str}*.grib")
@@ -174,9 +184,9 @@ def find_expected_files(config: dict[str, Any], config_path: Path) -> list[Path]
     expected_files.add(_match_pattern(hindcast, f"era5*{area_str}*.grib"))
 
     return sorted(
-        (filepath.relative_to(relative_to_dir) for filepath in expected_files),
+        (filepath for filepath in expected_files),
         key=lambda path: path.as_posix(),
-    )
+    ), relative_to_dir
 
 
 def _match_pattern(input_directory: Path, pattern: str) -> Path:
@@ -207,13 +217,17 @@ def _match_pattern(input_directory: Path, pattern: str) -> Path:
     return matched_pattern[0].absolute()
 
 
-def create_tarball(files_to_store: list[Path], tarball_name: Path) -> Path:
+def create_tarball(
+    files_to_store: list[Path], relative_to_dir: Path, tarball_name: Path
+) -> Path:
     """Create a tarball from the list of files, retaining the parent directory names in the archive.
 
     Parameters
     ----------
     files_to_store : list[Path]
-        List of file paths to include in the tarball.
+        Absolute file paths to include in the tarball.
+    relative_to_dir : Path
+        Directory relative to which archive member names are calculated.
     tarball_name : Path
         Path to the output tarball file. If the suffix is not ".tar", it will be added.
 
@@ -221,9 +235,11 @@ def create_tarball(files_to_store: list[Path], tarball_name: Path) -> Path:
     if tarball_name.suffix != ".tar":
         tarball_name = tarball_name.with_suffix(".tar")
 
-    with tarfile.open(tarball_name, "w") as tar:
+    with tarfile.open(tarball_name, "w", dereference=True) as tar:
         for file_path in files_to_store:
-            tar.add(file_path, arcname=file_path.as_posix())
+            tar.add(
+                file_path, arcname=file_path.relative_to(relative_to_dir).as_posix()
+            )
 
     return tarball_name
 

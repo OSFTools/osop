@@ -225,6 +225,20 @@ def _extract_init_times(ds):
     return np.array([np.datetime64("NaT")], dtype="datetime64[ns]")
 
 
+def _promote_scalar_dims(ds, dims=("time", "step")):
+    """Promote scalar time/step coordinates to length-one dimensions."""
+    for dim in dims:
+        if dim in ds.dims:
+            continue
+        if dim not in ds.coords:
+            continue
+
+        value = np.atleast_1d(ds.coords[dim].values)
+        ds = ds.drop_vars(dim).expand_dims({dim: value})
+
+    return ds
+
+
 def _finalize_season(F_season, lon_wrap="-180..180", out_var="aprod"):
     """Clean coordinates, transpose to TYX, wrap longitude, and set attributes.
 
@@ -568,6 +582,7 @@ def grib_open_fix(grib_file, cfgrib_kwargs=None):
     if is_lagged:
         logger.debug(f"{grib_file} detected as lagged")
 
+        ds = _promote_scalar_dims(ds)
         ds = _reconstruct_valid_time(ds)
     logger.info(f"{grib_file} successfully found and opened")
     return ds
@@ -622,7 +637,8 @@ def _standardize_dims(ds, is_lagged, st_dim_name):
     if is_lagged:
         # Lagged: indexing_time to time, forecastMonth to step
         rename_dict[st_dim_name] = "time"
-        if "forecastMonth" in ds.dims:
+        # forecastMonth is a scalar coord (not a dim) for single-lead files
+        if "forecastMonth" in ds.variables:
             rename_dict["forecastMonth"] = "step"
         if "latitude" in ds.dims:
             rename_dict["latitude"] = "Y"
@@ -866,7 +882,12 @@ def time_handle(ds, cast):
         )
 
     elif cast == "hindcast":
-        vt = ds["valid_time"].transpose("time", "step")
+        vt = ds["valid_time"]
+        # Single-lead data: step/time may be missing or scalar, so restore them as length-1 dims
+        for dim in ("time", "step"):
+            if dim not in vt.dims:
+                vt = vt.drop_vars(dim, errors="ignore").expand_dims(dim)
+        vt = vt.transpose("time", "step")
         time_n, step_n = vt.shape
         vt_vals = vt.values.astype("datetime64[ns]")
 
@@ -1027,6 +1048,9 @@ def process_grib_to_pycpt(
     nc_path = f"{pycptdir}"
 
     ds = grib_open_fix(cast_fname, cfgrib_kwargs=cfgrib_kwargs)
+    if cast != "obs":
+        # obs (ERA5) has no lead dimension; its scalar step coord must stay scalar
+        ds = _promote_scalar_dims(ds)
     logger.info(f"Rearragning time meta data for {cast_bname}")
     Ti, Tm, Te, Sec = time_handle(ds, cast)
     F_season = meta_handle(

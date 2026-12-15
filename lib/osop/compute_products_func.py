@@ -222,14 +222,18 @@ def calc_anoms(hcst, hcst_bname, config, productsdir):
     start_month = pd.to_datetime(hcst.start_date.values[0]).month
     hcst = hcst.assign_coords({"start_month": start_month})
 
-    # Add valid_time to the xr.Dataset
+    # Ensure forecastMonth is a real dimension (it is a scalar coord for single-lead data)
+    if "forecastMonth" not in hcst.dims:
+        fm = np.atleast_1d(hcst.forecastMonth.values)
+        hcst = hcst.drop_vars("forecastMonth").expand_dims(forecastMonth=fm)
+
     vt = xr.DataArray(
         dims=("start_date", "forecastMonth"),
         coords={"forecastMonth": hcst.forecastMonth, "start_date": hcst.start_date},
     )
     vt.data = [
         [
-            pd.to_datetime(std) + relativedelta(months=fcmonth - 1)
+            pd.to_datetime(std) + relativedelta(months=int(fcmonth) - 1)
             for fcmonth in vt.forecastMonth.values
         ]
         for std in vt.start_date.values

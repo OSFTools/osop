@@ -132,6 +132,24 @@ def test_standardize_dims(dataset, ds_lagged):
     assert "latitude" not in out_lagged.dims
 
 
+def test_standardize_dims_single_lead_lagged():
+    """Scalar forecastMonth/indexing_time still yield valid_time(time, step)."""
+    ds = xr.Dataset(
+        {"var": (("latitude",), np.zeros(2))},
+        coords={
+            "latitude": [50.0, 51.0],
+            "indexing_time": np.datetime64("2020-01-01", "ns"),
+            "forecastMonth": 2,
+        },
+    )
+
+    out = convert._standardize_dims(ds, is_lagged=True, st_dim_name="indexing_time")
+    out = convert._reconstruct_valid_time(convert._promote_scalar_dims(out))
+
+    assert out["valid_time"].dims == ("time", "step")
+    assert out["valid_time"].values[0, 0] == np.datetime64("2020-03-01", "ns")
+
+
 def test_reconstruct_valid_time_step():
     """Test reconstruct valid time."""
     time = np.array(["2000-01-01", "2000-02-01"], dtype="datetime64[ns]")
@@ -169,6 +187,24 @@ def test_reconstruct_valid_time_scalar(dataset):
     assert out["valid_time"].values[0] == np.datetime64(
         pd.Timestamp("2020-03-01"), "ns"
     )
+
+
+def test_promote_scalar_dims():
+    ds = xr.Dataset(
+        {"var": (("x",), np.zeros((1,)))},
+        coords={
+            "x": [0],
+            "time": np.datetime64("2020-01-01", "ns"),
+            "step": np.datetime64("2020-02-01", "ns"),
+        },
+    )
+
+    out = convert._promote_scalar_dims(ds)
+
+    assert "time" in out.dims
+    assert "step" in out.dims
+    assert out.sizes["time"] == 1
+    assert out.sizes["step"] == 1
 
 
 def test_reconstruct_valid_time_timedelta_step():

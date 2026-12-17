@@ -1,3 +1,5 @@
+#!/usr/bin/env bash
+
 # ============================================================
 # Script Title: osop download and run
 #
@@ -9,29 +11,27 @@
 #
 # Year: 2026
 # ============================================================
+set -euo pipefail
 
-#!/bin/bash
+# Download and extract a tagged OSOP release
+TAG=1.0.1
 
-# Clone OSOP
-git clone https://github.com/OSFTools/osop.git
+wget -O "${TAG}.zip" \
+    "https://github.com/OSFTools/osop/archive/refs/tags/${TAG}.zip"
 
-# Download and install Miniconda
-wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
-bash Miniconda3-latest-Linux-x86_64.sh -b -p "$HOME/miniconda3"
+unzip "${TAG}.zip"
+mv "osop-${TAG}" "$HOME/osop"
+rm "${TAG}.zip"
 
-# Initialize Conda
-"$HOME/miniconda3/bin/conda" init bash
-source "$HOME/.bashrc"
+# Download and install Miniforge
+wget -O Miniforge3.sh \
+    "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh"
 
-# Accept Anaconda Terms of Service
-"$HOME/miniconda3/bin/conda" tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main
-"$HOME/miniconda3/bin/conda" tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r
+bash Miniforge3.sh -b -p "$HOME/miniforge3"
+rm Miniforge3.sh
 
 # Create OSOP environment
 cd "$HOME/osop/envs"
 "$HOME/miniconda3/bin/conda" create --file osop-linux-spec-file.yml --name osop -y
 
-# Activate environment
-source "$HOME/.bashrc"
-conda activate osop
-
+echo "Install complete. Please close this shell and open a new one before using conda."

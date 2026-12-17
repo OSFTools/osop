@@ -263,3 +263,86 @@ def test_grib_open_fix_real_grib(grib_test_file):
     assert ds.sizes["Y"] > 1
     assert ds.sizes["X"] > 1
     assert ds.sizes["step"] > 0
+
+
+@pytest.mark.parametrize("cast", ["forecast", "hindcast"])
+@pytest.mark.parametrize("lagged", [True, False])
+@pytest.mark.parametrize("single_lead", [True, False])
+def test_grib_open_fix_lead_dimensions(
+    monkeypatch, tmp_path, cast, lagged, single_lead
+):
+    """Convert scalar leads at load time, keeping forecast init time scalar."""
+    init_dim = "indexing_time" if lagged else "time"
+    lead_dim = "forecastMonth" if lagged else "step"
+    times = pd.to_datetime(["2000-11-01", "2001-11-01"])
+    leads = [1, 2, 3] if lagged else pd.to_timedelta([30, 61, 92], unit="D")
+    source = xr.Dataset(
+        {
+            "tprate": (
+                (init_dim, lead_dim, "latitude", "longitude"),
+                np.arange(24, dtype=np.float32).reshape(2, 3, 2, 2) * 1e-8,
+            )
+        },
+        coords={
+            init_dim: times,
+            lead_dim: leads,
+            "latitude": [30.0, 31.0],
+            "longitude": [25.0, 26.0],
+            "valid_time": (
+                (init_dim, lead_dim),
+                np.array(
+                    [
+                        ["2000-12-01", "2001-01-01", "2001-02-01"],
+                        ["2001-12-01", "2002-01-01", "2002-02-01"],
+                    ],
+                    dtype="datetime64[ns]",
+                ),
+            ),
+        },
+    )
+    if cast == "forecast":
+        source = source.isel({init_dim: 0})
+    expected = source.isel({lead_dim: slice(0, 1)}) if single_lead else source
+    raw = source.isel({lead_dim: 0}) if single_lead else source
+    grib = tmp_path / "input.grib"
+    grib.touch()
+    monkeypatch.setattr(convert, "get_tindex", lambda path: init_dim)
+    monkeypatch.setattr(convert.xr, "open_dataset", lambda *args, **kwargs: raw)
+
+    result = convert.grib_open_fix(grib, cast=cast)
+    expected = convert._standardize_dims(expected, lagged, init_dim)
+    if lagged:
+        expected = convert._reconstruct_valid_time(expected)
+    xr.testing.assert_equal(result.transpose(*expected.dims), expected)
+    assert ("time" in result.dims) == (cast == "hindcast")
+
+    Ti, Tm, Te, Sec = convert.time_handle(result, cast)
+    season = convert.meta_handle(
+        result, Ti, Tm, Te, Sec, cast, steps_to_sum=1, lead_months=1
+    )
+    assert season.dims == ("T", "Y", "X")
+    assert season.sizes["T"] == (1 if cast == "forecast" else 2)
+    assert "time" not in season.coords
+
+
+def test_grib_open_fix_obs_keeps_scalar_step(monkeypatch, tmp_path):
+    """Do not introduce a lead dimension into observation data."""
+    source = xr.Dataset(
+        {"tp": (("time", "latitude", "longitude"), np.ones((2, 2, 2)))},
+        coords={
+            "time": pd.to_datetime(["2000-12-01", "2001-12-01"]),
+            "step": np.timedelta64(0, "ns"),
+            "latitude": [30.0, 31.0],
+            "longitude": [25.0, 26.0],
+        },
+    )
+    grib = tmp_path / "obs.grib"
+    grib.touch()
+    monkeypatch.setattr(convert, "get_tindex", lambda path: "time")
+    monkeypatch.setattr(convert.xr, "open_dataset", lambda *args, **kwargs: source)
+
+    result = convert.grib_open_fix(grib, cast="obs")
+
+    xr.testing.assert_identical(
+        result, source.rename({"latitude": "Y", "longitude": "X"})
+    )

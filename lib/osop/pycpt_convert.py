@@ -52,7 +52,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from osop.util import get_tindex
+from osop.util import get_tindex, promote_scalar_lead
 
 
 def _accumulate_monthly(F, var_name, Sec, cast, scale=1000.0):
@@ -531,7 +531,7 @@ def meta_handle(
     return _finalize_season(F_season, lon_wrap, out_var)
 
 
-def grib_open_fix(grib_file, cfgrib_kwargs=None):
+def grib_open_fix(grib_file, cfgrib_kwargs=None, cast=None):
     """Check grib file exists and open, with automatic lagged ensemble detection.
 
     For lagged ensemble datasets (UKMO), automatically reindexes to align
@@ -543,6 +543,10 @@ def grib_open_fix(grib_file, cfgrib_kwargs=None):
         Path to grib file.
     cfgrib_kwargs : dict, optional
         Additional keyword arguments for cfgrib backend.
+    cast : {"forecast", "hindcast", "obs"}, optional
+        For forecast/hindcast files, promote scalar leads to length-one
+        dimensions on load, keeping forecast initialization time scalar.
+        Observation files and calls without a cast retain their layout.
 
     Returns
     -------
@@ -560,6 +564,9 @@ def grib_open_fix(grib_file, cfgrib_kwargs=None):
     # Build backend kwargs and open dataset
     bkw = _build_backend_kwargs(cfgrib_kwargs, is_lagged, st_dim_name)
     ds = xr.open_dataset(grib_file, engine="cfgrib", backend_kwargs=bkw)
+    if cast in ("forecast", "hindcast"):
+        lead_dim = "forecastMonth" if is_lagged else "step"
+        ds = promote_scalar_lead(ds, lead_dim)
 
     # Standardize dimension names
     ds = _standardize_dims(ds, is_lagged, st_dim_name)
@@ -1026,7 +1033,7 @@ def process_grib_to_pycpt(
 
     nc_path = f"{pycptdir}"
 
-    ds = grib_open_fix(cast_fname, cfgrib_kwargs=cfgrib_kwargs)
+    ds = grib_open_fix(cast_fname, cfgrib_kwargs=cfgrib_kwargs, cast=cast)
     logger.info(f"Rearragning time meta data for {cast_bname}")
     Ti, Tm, Te, Sec = time_handle(ds, cast)
     F_season = meta_handle(

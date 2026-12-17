@@ -12,8 +12,74 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+from osop.compute_products_func import calc_anoms
 import osop.util as util
 from osop.util import download_and_rename_cds
+
+
+@pytest.mark.parametrize("st_dim_name", ["time", "indexing_time"])
+@pytest.mark.parametrize("single_lead", [True, False])
+def test_index_lead_dimensions(monkeypatch, st_dim_name, single_lead):
+    """Keep single leads chunkable without changing multi-lead data."""
+    source = xr.Dataset(
+        {
+            "tprate": (
+                (st_dim_name, "forecastMonth", "latitude", "longitude"),
+                np.arange(24, dtype=np.float32).reshape(2, 3, 2, 2),
+            )
+        },
+        coords={
+            st_dim_name: pd.to_datetime(["2000-11-01", "2001-11-01"]),
+            "forecastMonth": [2, 3, 4],
+            "latitude": [30.0, 31.0],
+            "longitude": [25.0, 26.0],
+        },
+    )
+    expected = source.isel(forecastMonth=slice(0, 1)) if single_lead else source
+    raw = source.isel(forecastMonth=0) if single_lead else source
+    monkeypatch.setattr(util.xr, "open_dataset", lambda *args, **kwargs: raw)
+
+    result = util.index("hindcast.grib", st_dim_name)
+    expected = expected.rename(
+        {st_dim_name: "start_date", "latitude": "lat", "longitude": "lon"}
+    )
+
+    xr.testing.assert_identical(result.transpose(*expected.dims).compute(), expected)
+    assert result.chunks["forecastMonth"] == (1,) * expected.sizes["forecastMonth"]
+
+
+def test_index_single_lead_anomalies(monkeypatch, tmp_path):
+    """Pass a loaded scalar lead straight into the products calculation."""
+    source = xr.Dataset(
+        {
+            "tprate": (
+                ("time", "number", "latitude", "longitude"),
+                np.arange(16, dtype=np.float32).reshape(2, 2, 2, 2),
+            )
+        },
+        coords={
+            "time": pd.to_datetime(["2000-11-01", "2001-11-01"]),
+            "number": [0, 1],
+            "forecastMonth": np.int64(2),
+            "latitude": [30.0, 31.0],
+            "longitude": [25.0, 26.0],
+        },
+    )
+    monkeypatch.setattr(util.xr, "open_dataset", lambda *args, **kwargs: source)
+    loaded = util.index("hindcast.grib", "time")
+
+    monthly, seasonal = calc_anoms(
+        loaded,
+        "hindcast",
+        {"leads": [2], "hcstarty": 2000, "hcendy": 2001},
+        tmp_path,
+    )
+
+    np.testing.assert_array_equal(
+        monthly.valid_time.values,
+        np.array([["2000-12-01"], ["2001-12-01"]], dtype="datetime64[ns]"),
+    )
+    xr.testing.assert_equal(seasonal, monthly)
 
 
 def test_sel_season_time(dataset: xr.Dataset):

@@ -139,12 +139,27 @@ def get_tindex(infile):
     return st_dim_name
 
 
+def promote_scalar_lead(ds, lead_dim):
+    """Promote a scalar lead and its valid times without expanding init time.
+
+    Datasets with an existing lead dimension are returned unchanged.
+    """
+    if lead_dim in ds.coords and ds[lead_dim].ndim == 0:
+        ds = ds.expand_dims(lead_dim)
+        if "valid_time" in ds.coords and lead_dim not in ds.valid_time.dims:
+            ds = ds.assign_coords(
+                valid_time=ds.valid_time.expand_dims({lead_dim: ds[lead_dim]}, axis=-1)
+            )
+    return ds
+
+
 # move
 def index(forecast_local, st_dim_name):
     """Reindex and restyle the forecast grib.
 
     This ensures that the data layout is consistent and compatible with
-    hindcast terciles.
+    hindcast terciles. Scalar forecastMonth coordinates become length-one
+    dimensions before applying the same chunking as multi-lead files.
 
     Parameters
     ----------
@@ -164,6 +179,7 @@ def index(forecast_local, st_dim_name):
         engine="cfgrib",
         backend_kwargs=dict(time_dims=("forecastMonth", st_dim_name)),
     )
+    forecast_data = promote_scalar_lead(forecast_data, "forecastMonth")
     # force dask.array using chunks on leadtime, latitude and longitude coordinate
     forecast_data = forecast_data.chunk(
         {"forecastMonth": 1, "latitude": "auto", "longitude": "auto"}

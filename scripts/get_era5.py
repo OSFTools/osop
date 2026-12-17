@@ -14,10 +14,11 @@ import cdsapi
 warnings.filterwarnings("ignore")
 
 import argparse
-from datetime import datetime
 import logging
 
+from osop.logging_utils import build_logfile_path, configure_script_logging
 from osop.pycpt_convert import process_grib_to_pycpt
+from osop.util import download_and_rename_cds
 
 logger = logging.getLogger(__name__)
 
@@ -39,40 +40,37 @@ def get_obs(obs_fname, config):
     str
         The filename where data is saved.
     """
-    if os.path.exists(obs_fname):
+    if os.path.exists(obs_fname) and os.path.getsize(obs_fname) > 0:
         logger.warning(f"File {obs_fname} already exists")
         return obs_fname
 
     c = cdsapi.Client()
 
-    c.retrieve(
-        "reanalysis-era5-single-levels-monthly-means",
-        {
-            "product_type": "monthly_averaged_reanalysis",
-            "variable": [
-                config["var"],
-            ],
-            # NOTE from observations we need to go one year beyond so we have available all the right valid dates
-            # e.g. Nov.2016 start date forecast goes up to April 2017
-            "year": [
-                "{}".format(yy)
-                for yy in range(config["hcstarty"], config["hcendy"] + 2)
-            ],
-            "month": [
-                (
-                    "{:02d}".format((config["start_month"] + leadm) % 12)
-                    if config["start_month"] + leadm != 12
-                    else "12"
-                )
-                for leadm in config["leads_obs"]
-            ],
-            "time": "00:00",
-            # We can ask CDS to interpolate ERA5 to the same grid used by C3S seasonal forecasts
-            "grid": "1/1",
-            "area": config["area"],
-            "format": "grib",
-        },
-        obs_fname,
+    request = {
+        "product_type": "monthly_averaged_reanalysis",
+        "variable": [config["var"]],
+        # NOTE from observations we need to go one year beyond so we have available all the right valid dates
+        # e.g. Nov.2016 start date forecast goes up to April 2017
+        "year": [
+            "{}".format(yy) for yy in range(config["hcstarty"], config["hcendy"] + 2)
+        ],
+        "month": [
+            (
+                "{:02d}".format((config["start_month"] + leadm) % 12)
+                if config["start_month"] + leadm != 12
+                else "12"
+            )
+            for leadm in config["leads_obs"]
+        ],
+        "time": "00:00",
+        # We can ask CDS to interpolate ERA5 to the same grid used by C3S seasonal forecasts
+        "grid": "1/1",
+        "area": config["area"],
+        "format": "grib",
+    }
+
+    download_and_rename_cds(
+        c, "reanalysis-era5-single-levels-monthly-means", request, obs_fname
     )
     return obs_fname
 
@@ -119,10 +117,6 @@ if __name__ == "__main__":
     Called when this is run as a script.
 
     Gets the command line arguments using argparse and calls the main function to download ERA5.
-
-    Returns
-    -------
-    None
     """
     # get command line args
     args = parse_args()
@@ -133,20 +127,12 @@ if __name__ == "__main__":
     pycpt = args.pycpt
 
     # start logging - need to know logdir location before we can set it up
-    logfile = os.path.join(
+    logfile = build_logfile_path(
         args.logdir,
-        f"era5_log_{args.variable}_{args.month}_{datetime.today().strftime('%Y.%m.%d_%H.%M.%S')}.txt",
+        "era5_log",
+        (args.variable, args.month),
     )
-    loglev = logging.INFO  # can be an argument later if needed
-    logging.basicConfig(
-        level=loglev,
-        filename=logfile,
-        encoding="utf-8",
-        filemode="w",
-        format="{asctime} - {levelname} - {message}",
-        style="{",
-        datefmt="%Y.%m.%d %H.%M",
-    )
+    configure_script_logging(logfile)
 
     month = int(args.month)
     leadtime_month = [int(l) - 1 for l in args.leads.split(",")]

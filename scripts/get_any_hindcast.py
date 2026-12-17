@@ -23,13 +23,15 @@ options:
 """
 
 import argparse
-from datetime import datetime
 import logging
 import os
 
 import cdsapi
 import yaml
 from yaml.loader import SafeLoader
+
+from osop.logging_utils import build_logfile_path, configure_script_logging
+from osop.util import download_and_rename_cds
 
 # Ensure the top level directory has been added to PYTHONPATH
 
@@ -85,50 +87,46 @@ def do_cdsapi_call(
 
     if pycpt == "download_on":
         fname = f"{downloaddir}/pycpt_{centre}_{system}_{years[0]}-{years[-1]}_monthly_mean_{month}_{leads_str}_{area_str}_{variable}.grib"
-        if os.path.exists(fname):
+        if os.path.exists(fname) and os.path.getsize(fname) > 0:
             logger.warning(f"File {fname} already exists")
-
         else:
             c = cdsapi.Client()
-            c.retrieve(
-                "seasonal-monthly-single-levels",
-                {
-                    "format": "grib",
-                    "originating_centre": f"{centre}",
-                    "system": system,
-                    "variable": [variable],
-                    "product_type": "monthly_mean",
-                    "year": years,
-                    "month": "{:02d}".format(month),
-                    "leadtime_month": leadtime_month,
-                    "area": area,
-                },
-                f"{downloaddir}/pycpt_{centre}_{system}_{years[0]}-{years[-1]}_monthly_mean_{month}_{leads_str}_{area_str}_{variable}.grib",
-            )
+
+            request = {
+                "format": "grib",
+                "originating_centre": f"{centre}",
+                "system": system,
+                "variable": [variable],
+                "product_type": "monthly_mean",
+                "year": years,
+                "month": "{:02d}".format(month),
+                "leadtime_month": leadtime_month,
+                "area": area,
+            }
+
+            download_and_rename_cds(c, "seasonal-monthly-single-levels", request, fname)
             logger.info(f"Downloaded {fname}")
 
     else:
         fname = f"{downloaddir}/{centre}_{system}_{years[0]}-{years[-1]}_monthly_mean_{month}_{leads_str}_{area_str}_{variable}.grib"
-        if os.path.exists(fname):
+        if os.path.exists(fname) and os.path.getsize(fname) > 0:
             logger.warning(f"File {fname} already exists")
-
         else:
             c = cdsapi.Client()
-            c.retrieve(
-                "seasonal-monthly-single-levels",
-                {
-                    "format": "grib",
-                    "originating_centre": f"{centre}",
-                    "system": system,
-                    "variable": [variable],
-                    "product_type": "monthly_mean",
-                    "year": years,
-                    "month": "{:02d}".format(month),
-                    "leadtime_month": leadtime_month,
-                    "area": area,
-                },
-                f"{downloaddir}/{centre}_{system}_{years[0]}-{years[-1]}_monthly_mean_{month}_{leads_str}_{area_str}_{variable}.grib",
-            )
+
+            request = {
+                "format": "grib",
+                "originating_centre": f"{centre}",
+                "system": system,
+                "variable": [variable],
+                "product_type": "monthly_mean",
+                "year": years,
+                "month": "{:02d}".format(month),
+                "leadtime_month": leadtime_month,
+                "area": area,
+            }
+
+            download_and_rename_cds(c, "seasonal-monthly-single-levels", request, fname)
             logger.info(f"Downloaded {fname}")
 
 
@@ -200,21 +198,12 @@ def main():
     args = parse_args()
 
     # start logging - need to know logdir location before we can set it up
-    logfile = os.path.join(
+    logfile = build_logfile_path(
         args.logdir,
-        f"download_log_{args.variable}_{args.centre}_{args.month}_{datetime.today().strftime('%Y.%m.%d_%H.%M.%S')}.txt",
+        "download_log",
+        (args.variable, args.centre, args.month),
     )
-
-    loglev = logging.INFO  # can be an argument later if needed
-    logging.basicConfig(
-        level=loglev,
-        filename=logfile,
-        encoding="utf-8",
-        filemode="w",
-        format="{asctime} - {levelname} - {message}",
-        style="{",
-        datefmt="%Y.%m.%d %H.%M",
-    )
+    configure_script_logging(logfile)
 
     # unpack args and reformat if needed
     centre = args.centre
@@ -239,19 +228,21 @@ def main():
 
     # get remaining arguments from yml file
     ymllocation = os.path.join(downloaddir, "parseyml.yml")
-    with open(ymllocation, "r") as stream:
-        try:
+    try:
+        with open(ymllocation, "r") as stream:
             services_doc = yaml.load(stream, Loader=SafeLoader)
-            ServicesRaw = services_doc["Services"]
+        ServicesRaw = services_doc["Services"]
 
-            # Convert Services back the original dictionary (service -> value)
-            # Remove Weights
-            Services = {
-                svc: (val[0] if isinstance(val, (list, tuple)) else val)
-                for svc, val in ServicesRaw.items()
-            }
-        except yaml.YAMLError as e:
-            logger.error(f"Error reading YAML file: {e}", stack_info=True)
+        # Convert Services back the original dictionary (service -> value)
+        # Remove Weights
+        Services = {
+            svc: (val[0] if isinstance(val, (list, tuple)) else val)
+            for svc, val in ServicesRaw.items()
+        }
+    except Exception as exc:
+        raise RuntimeError(
+            f"Unable to read service configuration: {ymllocation}"
+        ) from exc
 
     area = [float(pt) for pt in args.area.split(",")]
     if len(area) != 4:

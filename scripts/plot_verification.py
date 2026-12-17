@@ -6,7 +6,6 @@
 
 # Ensure the top level directory has been added to PYTHONPATH
 import argparse
-from datetime import datetime
 import logging
 
 # Import functions
@@ -16,6 +15,7 @@ import yaml
 from yaml.loader import SafeLoader
 
 # import needed local functions
+from osop.logging_utils import build_logfile_path, configure_script_logging
 from osop.plot_verify import generate_plots, prep_titles
 
 logger = logging.getLogger(__name__)
@@ -86,20 +86,12 @@ if __name__ == "__main__":
     args = parse_args()
 
     # start logging - need to know logdir location before we can set it up
-    logfile = os.path.join(
+    logfile = build_logfile_path(
         args.logdir,
-        f"plots_log_{args.variable}_{args.centre}_{args.month}_{datetime.today().strftime('%Y.%m.%d_%H.%M.%S')}.txt",
+        "plots_log",
+        (args.variable, args.centre, args.month),
     )
-    loglev = logging.INFO  # can be an argument later if needed
-    logging.basicConfig(
-        level=loglev,
-        filename=logfile,
-        encoding="utf-8",
-        filemode="w",
-        format="{asctime} - {levelname} - {message}",
-        style="{",
-        datefmt="%Y.%m.%d %H.%M",
-    )
+    configure_script_logging(logfile)
 
     # unpack args and reformat if needed
     method = args.method
@@ -126,43 +118,25 @@ if __name__ == "__main__":
 
     valid_month = month + (leadtime_month[0] - 1)
 
-    # add arguments to config
-    config = dict(
-        border=border,
-        start_month=month,
-        valid_month=valid_month,
-        origin=centre,
-        area_str=area_str,
-        leads_str=leads_str,
-        leads=leads,
-        obs_str=obs_str,
-        fname_var=fname_var,
-        var=var,
-    )
-
-    logger.debug(config)
-
     # get remaining arguments from yml file
     ymllocation = os.path.join(downloaddir, "parseyml.yml")
 
     with open(ymllocation, "r") as stream:
-        try:
-            services_doc = yaml.load(stream, Loader=SafeLoader)
-            ServicesRaw = services_doc["Services"]
+        logger.debug(f"Reading YAML file from {ymllocation}")
+        services_doc = yaml.load(stream, Loader=SafeLoader)
+        ServicesRaw = services_doc["Services"]
 
-            # Convert Services back the original dictionary (service -> value)
-            # Remove Weights
-            Services = {
-                svc: (val[0] if isinstance(val, (list, tuple)) else val)
-                for svc, val in ServicesRaw.items()
-            }
-            mme_svcs = ",".join(
-                svc
-                for svc, val in ServicesRaw.items()
-                if isinstance(val, (list, tuple)) and len(val) > 1 and val[1] != 0
-            )
-        except yaml.YAMLError as e:
-            logger.error(f"Error reading YAML file: {e}", stack_info=True)
+        # Convert Services back the original dictionary (service -> value)
+        # Remove Weights
+        Services = {
+            svc: (val[0] if isinstance(val, (list, tuple)) else val)
+            for svc, val in ServicesRaw.items()
+        }
+        mme_svcs = ",".join(
+            svc
+            for svc, val in ServicesRaw.items()
+            if isinstance(val, (list, tuple)) and len(val) > 1 and val[1] != 0
+        )
 
     # add arguments to config
     config = dict(

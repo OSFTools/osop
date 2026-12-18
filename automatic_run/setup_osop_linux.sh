@@ -17,7 +17,7 @@ set -euo pipefail
 TAG=1.0.1
 
 wget -O "${TAG}.zip" \
-    "https://github.com/OSFTools/osop/archive/refs/tags/${TAG}.zip"
+    "https://github.com/OSFTools/osop/archive/refs/tags/v${TAG}.zip"
 
 unzip "${TAG}.zip"
 mv "osop-${TAG}" "$HOME/osop"
@@ -29,9 +29,10 @@ wget -O Miniforge3.sh \
 
 bash Miniforge3.sh -b -p "$HOME/miniforge3"
 rm Miniforge3.sh
+"$HOME/miniforge3/bin/conda" init bash
 
 # Create OSOP environment
 cd "$HOME/osop/envs"
-"$HOME/miniconda3/bin/conda" create --file osop-linux-spec-file.yml --name osop -y
+"$HOME/miniforge3/bin/conda" create --file osop-linux-spec-file.yml --name osop -y
 
 echo "Install complete. Please close this shell and open a new one before using conda."

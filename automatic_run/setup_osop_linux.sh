@@ -20,6 +20,10 @@ wget -O "${TAG}.zip" \
     "https://github.com/OSFTools/osop/archive/refs/tags/v${TAG}.zip"
 
 unzip "${TAG}.zip"
+if [[ -e "$HOME/osop" || -L "$HOME/osop" ]]; then
+    echo "Installation destination already exists: $HOME/osop" >&2
+    exit 1
+fi
 mv "osop-${TAG}" "$HOME/osop"
 rm "${TAG}.zip"
 

@@ -12,7 +12,8 @@ logger = logging.getLogger(__name__)
 
 import numpy as np
 import xarray as xr
-import xarray_regrid
+from xarray_regrid.regrid import validate_input
+from xarray_regrid.utils import format_for_regrid
 
 
 def interp_target(domain, res):
@@ -68,8 +69,9 @@ def interp_target(domain, res):
 def regrid_data_std(input_ds, target_ds):
     """Regrid dataset to match target grid resolution.
 
-    Regrids the dataset appropriately for its type (planned expansion
-    for precipitation).
+    Interpolates latitude before longitude for reproducible rounding across
+    processes. Retains xarray_regrid's coordinate sorting and global boundary
+    preparation without interpolating time or other non-spatial coordinates.
 
     Parameters
     ----------
@@ -87,8 +89,9 @@ def regrid_data_std(input_ds, target_ds):
 
     Raises
     ------
-    KeyError
-        If alignment fails due to incompatible datasets.
+    ValueError
+        If validation, grid preparation or interpolation fails. The message
+        includes the original error.
     """
     xr.set_options(keep_attrs=True)
 
@@ -97,9 +100,21 @@ def regrid_data_std(input_ds, target_ds):
             t_coord = "valid_time"
         else:
             t_coord = "time"
-        output_ds = input_ds.regrid.linear(target_ds, time_dim=t_coord)
+        grid = validate_input(input_ds, target_ds, t_coord)
+        prepared = format_for_regrid(input_ds, grid)
+        # xarray_regrid.linear builds this mapping from an unordered set.
+        coords = {
+            name: grid[name]
+            for name in ("lat", "latitude", "lon", "longitude")
+            if name in grid.coords and name in prepared.coords
+        }
+        if not coords:
+            raise ValueError("Source and target have no shared spatial coordinates")
+        output_ds = prepared.interp(coords=coords, method="linear")
+        for name in coords:
+            output_ds[name].attrs = prepared[name].attrs
     except Exception as e:
-        logger.error(f"Alignment failed {e}: {e}")
-        raise KeyError("Alignment failed: please check dataset entry")
+        logger.error("Regridding failed: %s", e)
+        raise ValueError(f"Unable to regrid input dataset: {e}") from e
 
     return output_ds, target_ds
